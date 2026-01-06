@@ -179,7 +179,7 @@ public class POSSystemGUI {
     private JButton createStyledButton(String text, Color color) {
         JButton button = new JButton(text);
         button.setBackground(color);
-        button.setForeground(Color.WHITE);
+        button.setForeground(Color.BLACK);
         button.setFont(new Font("Microsoft YaHei", Font.BOLD, 14));
         button.setFocusPainted(false);
         button.setBorder(BorderFactory.createRaisedBevelBorder());
