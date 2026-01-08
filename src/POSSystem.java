@@ -141,6 +141,9 @@ public class POSSystem {
         }
     }
 
+
+
+
     public boolean removeProduct(String productId) {
         if (products.containsKey(productId)) {
             Product removed = products.remove(productId);

@@ -18,12 +18,16 @@ public class POSSystemGUI {
     private java.util.List<SaleItem> currentCart;
     private double currentTotal;
     private DecimalFormat df;
+    private java.util.List<SaleItem> currentReturnItems;
+    private double currentReturnTotal;
 
     public POSSystemGUI() {
         this.posSystem = new POSSystem();
         this.currentCart = new ArrayList<>();
         this.currentTotal = 0.0;
         this.df = new DecimalFormat("#.00");
+        this.currentReturnItems = new ArrayList<>();
+        this.currentReturnTotal = 0.0;
         initializeGUI();
     }
 
@@ -68,7 +72,7 @@ public class POSSystemGUI {
         // Operations menu
         JMenu operationMenu = new JMenu("Operations");
         JMenuItem newSaleItem = new JMenuItem("New Sale");
-        JMenuItem returnItem = new JMenuItem("Process Return");
+        JMenuItem returnItem = new JMenuItem("handle return");
 
         newSaleItem.addActionListener(e -> newSale());
         returnItem.addActionListener(e -> handleReturn());
@@ -137,21 +141,21 @@ public class POSSystemGUI {
 
         JButton processPaymentBtn = createStyledButton("Process Payment", new Color(255, 165, 0));
         JButton printReceiptBtn = createStyledButton("Print Receipt", new Color(106, 90, 205));
-        JButton cancelBtn = createStyledButton("Cancel Transaction", new Color(169, 169, 169));
+        JButton returnBtn = createStyledButton("Handle Return", new Color(135, 206, 250));
 
         newSaleBtn.addActionListener(e -> newSale());
         addProductBtn.addActionListener(e -> showProductSelectionDialog());
         removeProductBtn.addActionListener(e -> removeFromCart());
         processPaymentBtn.addActionListener(e -> processPayment());
         printReceiptBtn.addActionListener(e -> printReceipt());
-        cancelBtn.addActionListener(e -> cancelTransaction());
+        returnBtn.addActionListener(e -> handleReturn());
 
         controlPanel.add(newSaleBtn);
         controlPanel.add(addProductBtn);
         controlPanel.add(removeProductBtn);
         controlPanel.add(processPaymentBtn);
         controlPanel.add(printReceiptBtn);
-        controlPanel.add(cancelBtn);
+        controlPanel.add(returnBtn);
 
         receiptArea = new JTextArea(8, 40);
         receiptArea.setEditable(false);
@@ -420,28 +424,180 @@ public class POSSystemGUI {
         }
     }
 
-    private void cancelTransaction() {
-        if (currentCart.isEmpty()) {
-            JOptionPane.showMessageDialog(mainFrame, "No active transaction!");
+    private void handleReturn() {
+        // Clear current return items
+        currentReturnItems.clear();
+        currentReturnTotal = 0.0;
+
+        // Create return dialog
+        JDialog returnDialog = new JDialog(mainFrame, "Process Return", true);
+        returnDialog.setLayout(new BorderLayout());
+        returnDialog.setSize(500, 400);
+        returnDialog.setLocationRelativeTo(mainFrame);
+
+        // Return items list
+        JTextArea returnItemsArea = new JTextArea(10, 30);
+        returnItemsArea.setEditable(false);
+        returnItemsArea.setText("Return Items List:\n" + "=".repeat(30) + "\n");
+        JScrollPane scrollPane = new JScrollPane(returnItemsArea);
+
+        // Refund amount display
+        JLabel returnTotalLabel = new JLabel("Refund Amount: ¥0.00", JLabel.CENTER);
+        returnTotalLabel.setFont(new Font("Microsoft YaHei", Font.BOLD, 16));
+        returnTotalLabel.setForeground(Color.BLUE);
+
+        // Control buttons panel
+        JPanel controlPanel = new JPanel(new GridLayout(1, 4, 5, 5));
+
+        JButton addReturnItemBtn = new JButton("Add Return Item");
+        JButton removeReturnItemBtn = new JButton("Remove Return Item");
+        JButton processReturnBtn = new JButton("Confirm Return");
+        JButton cancelReturnBtn = new JButton("Cancel Return");
+
+        addReturnItemBtn.addActionListener(e -> addReturnItem(returnItemsArea, returnTotalLabel));
+        removeReturnItemBtn.addActionListener(e -> removeReturnItem(returnItemsArea, returnTotalLabel));
+        processReturnBtn.addActionListener(e -> processReturn(returnDialog));
+        cancelReturnBtn.addActionListener(e -> returnDialog.dispose());
+
+        controlPanel.add(addReturnItemBtn);
+        controlPanel.add(removeReturnItemBtn);
+        controlPanel.add(processReturnBtn);
+        controlPanel.add(cancelReturnBtn);
+
+        JPanel southPanel = new JPanel(new BorderLayout());
+        southPanel.add(returnTotalLabel, BorderLayout.NORTH);
+        southPanel.add(controlPanel, BorderLayout.CENTER);
+
+        returnDialog.add(scrollPane, BorderLayout.CENTER);
+        returnDialog.add(southPanel, BorderLayout.SOUTH);
+
+        returnDialog.setVisible(true);
+    }
+
+    private void addReturnItem(JTextArea returnItemsArea, JLabel returnTotalLabel) {
+        // Display product list for selection
+        StringBuilder productList = new StringBuilder();
+        productList.append("=== Select Return Product ===\n");
+
+        for (Product product : posSystem.getProducts().values()) {
+            productList.append(String.format("%s - %s (Stock: %d)\n",
+                    product.getProductId(), product.getName(), product.getStock()));
+        }
+
+        String productId = JOptionPane.showInputDialog(mainFrame,
+                productList.toString() + "\nPlease enter Product ID:", "Select Return Product",
+                JOptionPane.QUESTION_MESSAGE);
+
+        if (productId != null && !productId.trim().isEmpty()) {
+            Product product = posSystem.getProductById(productId.trim());
+            if (product != null) {
+                // Input return quantity
+                String input = JOptionPane.showInputDialog(mainFrame,
+                        "Please enter return quantity for " + product.getName() + ":", "1");
+
+                if (input != null && !input.trim().isEmpty()) {
+                    try {
+                        int quantity = Integer.parseInt(input.trim());
+                        if (quantity <= 0) {
+                            JOptionPane.showMessageDialog(mainFrame, "Quantity must be greater than 0!");
+                            return;
+                        }
+
+                        if (quantity > 100) { // Add a reasonable upper limit
+                            JOptionPane.showMessageDialog(mainFrame, "Return quantity is too large!");
+                            return;
+                        }
+
+                        // Create return item
+                        SaleItem returnItem = new SaleItem(product, quantity);
+                        currentReturnItems.add(returnItem);
+                        currentReturnTotal += returnItem.getSubtotal();
+
+                        // Update display
+                        updateReturnDisplay(returnItemsArea, returnTotalLabel);
+
+                        JOptionPane.showMessageDialog(mainFrame,
+                                "Added return: " + product.getName() + " × " + quantity);
+
+                    } catch (NumberFormatException ex) {
+                        JOptionPane.showMessageDialog(mainFrame, "Please enter a valid number!");
+                    }
+                }
+            } else {
+                JOptionPane.showMessageDialog(mainFrame, "Product ID does not exist!");
+            }
+        }
+    }
+
+    private void removeReturnItem(JTextArea returnItemsArea, JLabel returnTotalLabel) {
+        if (currentReturnItems.isEmpty()) {
+            JOptionPane.showMessageDialog(mainFrame, "No return items to remove!");
+            return;
+        }
+
+        String[] returnItems = new String[currentReturnItems.size()];
+        for (int i = 0; i < currentReturnItems.size(); i++) {
+            SaleItem item = currentReturnItems.get(i);
+            returnItems[i] = String.format("%d. %s × %d = ¥%.2f",
+                    i + 1, item.getProduct().getName(), item.getQuantity(), item.getSubtotal());
+        }
+
+        String selected = (String) JOptionPane.showInputDialog(mainFrame,
+                "Select return item to remove:", "Remove Return Item",
+                JOptionPane.QUESTION_MESSAGE, null, returnItems, returnItems[0]);
+
+        if (selected != null) {
+            int index = Integer.parseInt(selected.split("\\.")[0]) - 1;
+            SaleItem removedItem = currentReturnItems.remove(index);
+            currentReturnTotal -= removedItem.getSubtotal();
+
+            updateReturnDisplay(returnItemsArea, returnTotalLabel);
+
+            JOptionPane.showMessageDialog(mainFrame, "Return item removed successfully!");
+        }
+    }
+
+    private void updateReturnDisplay(JTextArea returnItemsArea, JLabel returnTotalLabel) {
+        StringBuilder returnText = new StringBuilder();
+        returnText.append("Return Items List:\n");
+        returnText.append("=".repeat(30)).append("\n");
+
+        for (int i = 0; i < currentReturnItems.size(); i++) {
+            SaleItem item = currentReturnItems.get(i);
+            returnText.append(String.format("%d. %s × %d = ¥%.2f\n",
+                    i + 1, item.getProduct().getName(), item.getQuantity(), item.getSubtotal()));
+        }
+
+        returnText.append("=".repeat(30)).append("\n");
+        returnItemsArea.setText(returnText.toString());
+        returnTotalLabel.setText("Refund Amount: ¥" + df.format(currentReturnTotal));
+    }
+
+    private void processReturn(JDialog dialog) {
+        if (currentReturnItems.isEmpty()) {
+            JOptionPane.showMessageDialog(mainFrame, "No return items to process!");
             return;
         }
 
         int confirm = JOptionPane.showConfirmDialog(mainFrame,
-                "Are you sure you want to cancel the transaction? All items will be returned to stock.",
-                "Cancel Transaction", JOptionPane.YES_NO_OPTION);
+                "Are you sure to process this return?\nRefund Amount: ¥" + df.format(currentReturnTotal),
+                "Confirm Return", JOptionPane.YES_NO_OPTION);
 
         if (confirm == JOptionPane.YES_OPTION) {
-            for (SaleItem item : currentCart) {
-                item.getProduct().setStock(
-                        item.getProduct().getStock() + item.getQuantity());
-            }
+            // Record return
+            posSystem.recordReturn(currentReturnItems, currentReturnTotal);
 
-            currentCart.clear();
-            currentTotal = 0.0;
-            updateCartDisplay();
+            // Update inventory display
             displayProducts();
 
-            JOptionPane.showMessageDialog(mainFrame, "Transaction cancelled!");
+            JOptionPane.showMessageDialog(mainFrame,
+                    "Return processed successfully!\nRefund Amount: ¥" + df.format(currentReturnTotal));
+
+            dialog.dispose();
+
+            // Clear return items
+            currentReturnItems.clear();
+            currentReturnTotal = 0.0;
         }
     }
 
@@ -450,10 +606,7 @@ public class POSSystemGUI {
                 "Please click the 'Add to Cart' button on product cards to select products.");
     }
 
-    private void handleReturn() {
-        JOptionPane.showMessageDialog(mainFrame,
-                "Return function requires scanning the original receipt barcode.\nPlease contact manager for returns.");
-    }
+
 
     private void showStatistics() {
         StringBuilder stats = new StringBuilder();
