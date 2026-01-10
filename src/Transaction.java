@@ -8,6 +8,7 @@ public class Transaction {
     private List<SaleItem> items;
     private double totalAmount;
     private LocalDateTime timestamp;
+    private String originalTransactionId;
 
     public Transaction(String type, List<SaleItem> items, double totalAmount) {
         this.transactionId = generateTransactionId();
@@ -32,4 +33,10 @@ public class Transaction {
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
         return timestamp.format(formatter);
     }
+
+    public String getOriginalTransactionId() {
+        return originalTransactionId;
+    }
+
+
 }

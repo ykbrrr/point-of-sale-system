@@ -1,6 +1,9 @@
 import javax.swing.*;
+import javax.swing.table.DefaultTableModel;
+import javax.swing.table.TableCellRenderer;
 import java.awt.*;
 import java.awt.event.*;
+import java.time.LocalDate;
 import java.util.*;
 import java.text.DecimalFormat;
 import java.util.List;
@@ -12,7 +15,7 @@ public class POSSystemGUI {
     private JPanel controlPanel;
     private JTextArea receiptArea;
     private JLabel totalLabel;
-    private JTextArea cartArea; // Add cartArea reference
+    private JTextArea cartArea;
 
     private POSSystem posSystem;
     private java.util.List<SaleItem> currentCart;
@@ -69,31 +72,26 @@ public class POSSystemGUI {
         fileMenu.addSeparator();
         fileMenu.add(exitItem);
 
-        // Operations menu
-        JMenu operationMenu = new JMenu("Operations");
-        JMenuItem newSaleItem = new JMenuItem("New Sale");
-        JMenuItem returnItem = new JMenuItem("handle return");
-
-        newSaleItem.addActionListener(e -> newSale());
-        returnItem.addActionListener(e -> handleReturn());
-
-        operationMenu.add(newSaleItem);
-        operationMenu.add(returnItem);
-
         // Management menu
         JMenu manageMenu = new JMenu("Management");
+        JMenuItem newSaleItem = new JMenuItem("New Sale");
+        JMenuItem returnItem = new JMenuItem("Process Return");
         JMenuItem productManageItem = new JMenuItem("Product Management");
         JMenuItem statsItem = new JMenuItem("View Statistics");
 
+        newSaleItem.addActionListener(e -> newSale());
+        returnItem.addActionListener(e -> handleReturn());
         productManageItem.addActionListener(e -> manageProducts());
         statsItem.addActionListener(e -> showStatistics());
 
+        manageMenu.add(newSaleItem);
+        manageMenu.add(returnItem);
+        manageMenu.addSeparator();
         manageMenu.add(productManageItem);
         manageMenu.addSeparator();
         manageMenu.add(statsItem);
 
         menuBar.add(fileMenu);
-        menuBar.add(operationMenu);
         menuBar.add(manageMenu);
 
         mainFrame.setJMenuBar(menuBar);
@@ -108,6 +106,7 @@ public class POSSystemGUI {
         titleLabel.setFont(new Font("Microsoft YaHei", Font.BOLD, 24));
         titleLabel.setForeground(Color.WHITE);
         titlePanel.add(titleLabel);
+
         productPanel = new JPanel();
         productPanel.setLayout(new GridLayout(0, 4, 10, 10));
         productPanel.setBorder(BorderFactory.createTitledBorder("Product Selection"));
@@ -120,13 +119,13 @@ public class POSSystemGUI {
         cartPanel.setLayout(new BorderLayout());
         cartPanel.setBorder(BorderFactory.createTitledBorder("Shopping Cart"));
 
-        cartArea = new JTextArea(10, 25); // Initialize cartArea
+        cartArea = new JTextArea(10, 25);
         cartArea.setEditable(false);
-        cartArea.setFont(new Font("SimSun", Font.PLAIN, 14));
+        cartArea.setFont(new Font("Arial", Font.PLAIN, 14));
         JScrollPane cartScrollPane = new JScrollPane(cartArea);
 
         totalLabel = new JLabel("Total: ¥0.00", JLabel.RIGHT);
-        totalLabel.setFont(new Font("Microsoft YaHei", Font.BOLD, 16));
+        totalLabel.setFont(new Font("Arial", Font.BOLD, 16));
         totalLabel.setForeground(Color.RED);
 
         cartPanel.add(cartScrollPane, BorderLayout.CENTER);
@@ -135,8 +134,9 @@ public class POSSystemGUI {
         controlPanel = new JPanel(new GridLayout(2, 3, 5, 5));
         controlPanel.setBorder(BorderFactory.createTitledBorder("Operation Controls"));
 
+        // Six buttons layout
         JButton newSaleBtn = createStyledButton("New Sale", new Color(70, 130, 180));
-        JButton addProductBtn = createStyledButton("Add Product", new Color(60, 179, 113));
+        JButton cancelTransactionBtn = createStyledButton("Cancel Transaction", new Color(169, 169, 169));
         JButton removeProductBtn = createStyledButton("Remove Item", new Color(205, 92, 92));
 
         JButton processPaymentBtn = createStyledButton("Process Payment", new Color(255, 165, 0));
@@ -144,14 +144,14 @@ public class POSSystemGUI {
         JButton returnBtn = createStyledButton("Handle Return", new Color(135, 206, 250));
 
         newSaleBtn.addActionListener(e -> newSale());
-        addProductBtn.addActionListener(e -> showProductSelectionDialog());
+        cancelTransactionBtn.addActionListener(e -> cancelTransaction());
         removeProductBtn.addActionListener(e -> removeFromCart());
         processPaymentBtn.addActionListener(e -> processPayment());
         printReceiptBtn.addActionListener(e -> printReceipt());
         returnBtn.addActionListener(e -> handleReturn());
 
         controlPanel.add(newSaleBtn);
-        controlPanel.add(addProductBtn);
+        controlPanel.add(cancelTransactionBtn);
         controlPanel.add(removeProductBtn);
         controlPanel.add(processPaymentBtn);
         controlPanel.add(printReceiptBtn);
@@ -159,7 +159,7 @@ public class POSSystemGUI {
 
         receiptArea = new JTextArea(8, 40);
         receiptArea.setEditable(false);
-        receiptArea.setFont(new Font("SimSun", Font.PLAIN, 12));
+        receiptArea.setFont(new Font("Courier", Font.PLAIN, 12));
         JScrollPane receiptScrollPane = new JScrollPane(receiptArea);
         receiptScrollPane.setBorder(BorderFactory.createTitledBorder("Receipt Preview"));
 
@@ -183,10 +183,11 @@ public class POSSystemGUI {
     private JButton createStyledButton(String text, Color color) {
         JButton button = new JButton(text);
         button.setBackground(color);
-        button.setForeground(Color.BLACK);
-        button.setFont(new Font("Microsoft YaHei", Font.BOLD, 14));
+        button.setForeground(Color.BLACK);  // Changed to white for better contrast
+        button.setFont(new Font("Arial", Font.BOLD, 12));
         button.setFocusPainted(false);
         button.setBorder(BorderFactory.createRaisedBevelBorder());
+        button.setPreferredSize(new Dimension(120, 35));
         return button;
     }
 
@@ -209,18 +210,20 @@ public class POSSystemGUI {
         card.setPreferredSize(new Dimension(150, 120));
 
         JLabel nameLabel = new JLabel(product.getName(), JLabel.CENTER);
-        nameLabel.setFont(new Font("Microsoft YaHei", Font.BOLD, 14));
+        nameLabel.setFont(new Font("Arial", Font.BOLD, 14));
         nameLabel.setBorder(BorderFactory.createEmptyBorder(5, 5, 5, 5));
 
         JLabel priceLabel = new JLabel("¥" + df.format(product.getPrice()), JLabel.CENTER);
-        priceLabel.setFont(new Font("Microsoft YaHei", Font.BOLD, 16));
+        priceLabel.setFont(new Font("Arial", Font.BOLD, 16));
         priceLabel.setForeground(Color.RED);
 
         JLabel stockLabel = new JLabel("Stock: " + product.getStock(), JLabel.CENTER);
-        stockLabel.setFont(new Font("SimSun", Font.PLAIN, 12));
+        stockLabel.setFont(new Font("Arial", Font.PLAIN, 12));
         stockLabel.setForeground(product.getStock() > 0 ? Color.BLACK : Color.RED);
 
         JButton addButton = new JButton("Add to Cart");
+        addButton.setBackground(new Color(60, 179, 113));
+        addButton.setForeground(Color.BLACK);
         addButton.setEnabled(product.getStock() > 0);
         addButton.addActionListener(e -> addToCart(product));
 
@@ -254,10 +257,27 @@ public class POSSystemGUI {
                 return;
             }
 
-            SaleItem item = new SaleItem(product, quantity);
-            currentCart.add(item);
-            currentTotal += item.getSubtotal();
+            // Check if product already exists in cart
+            SaleItem existingItem = null;
+            for (SaleItem item : currentCart) {
+                if (item.getProduct().getProductId().equals(product.getProductId())) {
+                    existingItem = item;
+                    break;
+                }
+            }
 
+            if (existingItem != null) {
+                // Update existing item quantity
+                existingItem.setQuantity(existingItem.getQuantity() + quantity);
+                currentTotal += product.getPrice() * quantity;
+            } else {
+                // Add new item
+                SaleItem item = new SaleItem(product, quantity);
+                currentCart.add(item);
+                currentTotal += item.getSubtotal();
+            }
+
+            // Update stock display
             product.setStock(product.getStock() - quantity);
 
             updateCartDisplay();
@@ -332,6 +352,30 @@ public class POSSystemGUI {
             displayProducts();
 
             JOptionPane.showMessageDialog(mainFrame, "Started new sale transaction!");
+        }
+    }
+
+    private void cancelTransaction() {
+        if (currentCart.isEmpty()) {
+            JOptionPane.showMessageDialog(mainFrame, "No active transaction to cancel!");
+            return;
+        }
+
+        int confirm = JOptionPane.showConfirmDialog(mainFrame,
+                "Are you sure you want to cancel the current transaction? All items will be returned to stock.",
+                "Cancel Transaction", JOptionPane.YES_NO_OPTION);
+
+        if (confirm == JOptionPane.YES_OPTION) {
+            for (SaleItem item : currentCart) {
+                item.getProduct().setStock(item.getProduct().getStock() + item.getQuantity());
+            }
+
+            currentCart.clear();
+            currentTotal = 0.0;
+            updateCartDisplay();
+            displayProducts();
+
+            JOptionPane.showMessageDialog(mainFrame, "Transaction cancelled successfully!");
         }
     }
 
@@ -425,106 +469,292 @@ public class POSSystemGUI {
     }
 
     private void handleReturn() {
-        // Clear current return items
-        currentReturnItems.clear();
-        currentReturnTotal = 0.0;
-
-        // Create return dialog
         JDialog returnDialog = new JDialog(mainFrame, "Process Return", true);
         returnDialog.setLayout(new BorderLayout());
-        returnDialog.setSize(500, 400);
+        returnDialog.setSize(650, 500);
         returnDialog.setLocationRelativeTo(mainFrame);
 
+        JPanel mainPanel = new JPanel(new BorderLayout());
+
+        // Step 1: Input original transaction ID with browse option
+        JPanel inputPanel = new JPanel(new GridLayout(3, 2, 5, 5));
+        JTextField transactionIdField = new JTextField();
+
+        // Create a panel for both buttons
+        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 0));
+        JButton browseOrdersBtn = new JButton("Browse Orders");
+        buttonPanel.add(browseOrdersBtn);
+
+        JTextArea originalSaleInfo = new JTextArea(5, 40);
+        originalSaleInfo.setEditable(false);
+        originalSaleInfo.setLineWrap(true);
+        originalSaleInfo.setWrapStyleWord(true);
+
+        inputPanel.add(new JLabel("Original Transaction ID:"));
+        inputPanel.add(transactionIdField);
+        inputPanel.add(new JLabel("Transaction Actions:"));
+        inputPanel.add(buttonPanel);
+        inputPanel.add(new JLabel("Transaction Details:"));
+
+        JPanel saleInfoPanel = new JPanel(new BorderLayout());
+        saleInfoPanel.add(new JScrollPane(originalSaleInfo), BorderLayout.CENTER);
+
         // Return items list
-        JTextArea returnItemsArea = new JTextArea(10, 30);
+        JTextArea returnItemsArea = new JTextArea(8, 30);
         returnItemsArea.setEditable(false);
-        returnItemsArea.setText("Return Items List:\n" + "=".repeat(30) + "\n");
-        JScrollPane scrollPane = new JScrollPane(returnItemsArea);
+        returnItemsArea.setText("Return Items List:\n" + "=".repeat(40) + "\n");
 
-        // Refund amount display
-        JLabel returnTotalLabel = new JLabel("Refund Amount: ¥0.00", JLabel.CENTER);
-        returnTotalLabel.setFont(new Font("Microsoft YaHei", Font.BOLD, 16));
-        returnTotalLabel.setForeground(Color.BLUE);
-
-        // Control buttons panel
+        // Control buttons
         JPanel controlPanel = new JPanel(new GridLayout(1, 4, 5, 5));
+        JButton addReturnItemBtn = new JButton("Add Item");
+        JButton removeReturnItemBtn = new JButton("Remove");
+        JButton processReturnBtn = new JButton("Confirm");
+        JButton cancelBtn = new JButton("Cancel");
 
-        JButton addReturnItemBtn = new JButton("Add Return Item");
-        JButton removeReturnItemBtn = new JButton("Remove Return Item");
-        JButton processReturnBtn = new JButton("Confirm Return");
-        JButton cancelReturnBtn = new JButton("Cancel Return");
+        // Refund information
+        JPanel refundPanel = new JPanel(new FlowLayout());
+        JLabel refundAmountLabel = new JLabel("Refund Amount: ¥0.00");
+        JComboBox<String> refundMethodCombo = new JComboBox<>(new String[]{"Cash Refund", "Original Payment", "Store Credit"});
 
-        addReturnItemBtn.addActionListener(e -> addReturnItem(returnItemsArea, returnTotalLabel));
-        removeReturnItemBtn.addActionListener(e -> removeReturnItem(returnItemsArea, returnTotalLabel));
-        processReturnBtn.addActionListener(e -> processReturn(returnDialog));
-        cancelReturnBtn.addActionListener(e -> returnDialog.dispose());
+        refundPanel.add(refundAmountLabel);
+        refundPanel.add(new JLabel("Refund Method:"));
+        refundPanel.add(refundMethodCombo);
+
+        // Layout assembly
+        JPanel northPanel = new JPanel(new BorderLayout());
+        northPanel.add(inputPanel, BorderLayout.NORTH);
+        northPanel.add(saleInfoPanel, BorderLayout.CENTER);
+
+        JPanel centerPanel = new JPanel(new BorderLayout());
+        centerPanel.add(new JLabel("Return Items:"), BorderLayout.NORTH);
+        centerPanel.add(new JScrollPane(returnItemsArea), BorderLayout.CENTER);
+
+        JPanel southPanel = new JPanel(new BorderLayout());
+        southPanel.add(refundPanel, BorderLayout.NORTH);
+        southPanel.add(controlPanel, BorderLayout.SOUTH);
+
+        mainPanel.add(northPanel, BorderLayout.NORTH);
+        mainPanel.add(centerPanel, BorderLayout.CENTER);
+        mainPanel.add(southPanel, BorderLayout.SOUTH);
+
+
+        // Event handling for browse orders button - SIMPLIFIED VERSION
+        browseOrdersBtn.addActionListener(e -> {
+            showSimpleOrderBrowser(returnDialog, transactionIdField, originalSaleInfo);
+        });
+
+        addReturnItemBtn.addActionListener(e -> addReturnItemWithValidation(returnDialog, returnItemsArea, refundAmountLabel));
+        removeReturnItemBtn.addActionListener(e -> removeReturnItem(returnItemsArea, refundAmountLabel));
+
+        processReturnBtn.addActionListener(e -> {
+            if (currentReturnItems.isEmpty()) {
+                JOptionPane.showMessageDialog(returnDialog, "Please add return items");
+                return;
+            }
+
+            String transactionId = transactionIdField.getText().trim();
+            if (transactionId.isEmpty()) {
+                JOptionPane.showMessageDialog(returnDialog, "Please enter transaction ID first");
+                return;
+            }
+
+            try {
+                String refundMethod = (String) refundMethodCombo.getSelectedItem();
+                posSystem.recordReturn(currentReturnItems, currentReturnTotal);
+
+                JOptionPane.showMessageDialog(returnDialog,
+                        "Return processed successfully!\nRefund Amount: ¥" + df.format(currentReturnTotal) +
+                                "\nRefund Method: " + refundMethod);
+
+                returnDialog.dispose();
+                currentReturnItems.clear();
+                currentReturnTotal = 0.0;
+                displayProducts(); // Refresh inventory display
+
+            } catch (Exception ex) {
+                JOptionPane.showMessageDialog(returnDialog, "Return failed: " + ex.getMessage());
+            }
+        });
+
+        cancelBtn.addActionListener(e -> {
+            returnDialog.dispose();
+            currentReturnItems.clear();
+            currentReturnTotal = 0.0;
+        });
 
         controlPanel.add(addReturnItemBtn);
         controlPanel.add(removeReturnItemBtn);
         controlPanel.add(processReturnBtn);
-        controlPanel.add(cancelReturnBtn);
+        controlPanel.add(cancelBtn);
 
-        JPanel southPanel = new JPanel(new BorderLayout());
-        southPanel.add(returnTotalLabel, BorderLayout.NORTH);
-        southPanel.add(controlPanel, BorderLayout.CENTER);
-
-        returnDialog.add(scrollPane, BorderLayout.CENTER);
-        returnDialog.add(southPanel, BorderLayout.SOUTH);
-
+        returnDialog.add(mainPanel);
         returnDialog.setVisible(true);
     }
 
-    private void addReturnItem(JTextArea returnItemsArea, JLabel returnTotalLabel) {
-        // Display product list for selection
-        StringBuilder productList = new StringBuilder();
-        productList.append("=== Select Return Product ===\n");
+    // 简化的订单浏览器 - 不使用ButtonRenderer/ButtonEditor
+    private void showSimpleOrderBrowser(JDialog parentDialog, JTextField transactionIdField, JTextArea saleInfoArea) {
+        JDialog browserDialog = new JDialog(parentDialog, "Browse Orders", true);
+        browserDialog.setSize(600, 400);
+        browserDialog.setLocationRelativeTo(parentDialog);
 
-        for (Product product : posSystem.getProducts().values()) {
-            productList.append(String.format("%s - %s (Stock: %d)\n",
-                    product.getProductId(), product.getName(), product.getStock()));
+        JPanel mainPanel = new JPanel(new BorderLayout());
+
+        // 获取所有销售记录
+        java.util.List<Transaction> allSales = posSystem.getSalesHistory();
+
+        if (allSales.isEmpty()) {
+            JOptionPane.showMessageDialog(browserDialog, "No sales history available.");
+            browserDialog.dispose();
+            return;
         }
 
-        String productId = JOptionPane.showInputDialog(mainFrame,
-                productList.toString() + "\nPlease enter Product ID:", "Select Return Product",
-                JOptionPane.QUESTION_MESSAGE);
+        // 创建订单列表
+        DefaultListModel<String> orderListModel = new DefaultListModel<>();
+        for (Transaction sale : allSales) {
+            orderListModel.addElement(String.format("ID: %s | Total: ¥%.2f | Time: %s",
+                    sale.getTransactionId(),
+                    sale.getTotalAmount(),
+                    sale.getTimestamp().toString().substring(0, 16)));
+        }
+
+        JList<String> orderList = new JList<>(orderListModel);
+        orderList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        JScrollPane listScrollPane = new JScrollPane(orderList);
+
+        // 按钮面板
+        JPanel buttonPanel = new JPanel(new FlowLayout());
+        JButton selectBtn = new JButton("Select Order");
+        JButton viewDetailsBtn = new JButton("View Details");
+        JButton closeBtn = new JButton("Close");
+
+        // 订单详情区域
+        JTextArea detailsArea = new JTextArea(8, 40);
+        detailsArea.setEditable(false);
+        detailsArea.setLineWrap(true);
+        detailsArea.setWrapStyleWord(true);
+        JScrollPane detailsScrollPane = new JScrollPane(detailsArea);
+
+        // 事件处理
+        selectBtn.addActionListener(e -> {
+            int selectedIndex = orderList.getSelectedIndex();
+            if (selectedIndex >= 0) {
+                Transaction selectedSale = allSales.get(selectedIndex);
+                transactionIdField.setText(selectedSale.getTransactionId());
+                displayTransactionDetails(selectedSale, saleInfoArea);
+                browserDialog.dispose();
+            } else {
+                JOptionPane.showMessageDialog(browserDialog, "Please select an order first.");
+            }
+        });
+
+        viewDetailsBtn.addActionListener(e -> {
+            int selectedIndex = orderList.getSelectedIndex();
+            if (selectedIndex >= 0) {
+                Transaction selectedSale = allSales.get(selectedIndex);
+                displayTransactionDetails(selectedSale, detailsArea);
+            } else {
+                JOptionPane.showMessageDialog(browserDialog, "Please select an order first.");
+            }
+        });
+
+        closeBtn.addActionListener(e -> browserDialog.dispose());
+
+        // 双点击选择
+        orderList.addMouseListener(new MouseAdapter() {
+            public void mouseClicked(MouseEvent evt) {
+                if (evt.getClickCount() == 2) {
+                    int selectedIndex = orderList.getSelectedIndex();
+                    if (selectedIndex >= 0) {
+                        Transaction selectedSale = allSales.get(selectedIndex);
+                        transactionIdField.setText(selectedSale.getTransactionId());
+                        displayTransactionDetails(selectedSale, saleInfoArea);
+                        browserDialog.dispose();
+                    }
+                }
+            }
+        });
+
+        buttonPanel.add(selectBtn);
+        buttonPanel.add(viewDetailsBtn);
+        buttonPanel.add(closeBtn);
+
+        // 布局
+        JPanel listPanel = new JPanel(new BorderLayout());
+        listPanel.add(new JLabel("Select an order:"), BorderLayout.NORTH);
+        listPanel.add(listScrollPane, BorderLayout.CENTER);
+
+        JPanel detailsPanel = new JPanel(new BorderLayout());
+        detailsPanel.add(new JLabel("Order Details:"), BorderLayout.NORTH);
+        detailsPanel.add(detailsScrollPane, BorderLayout.CENTER);
+
+        JSplitPane splitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, listPanel, detailsPanel);
+        splitPane.setDividerLocation(300);
+
+        mainPanel.add(splitPane, BorderLayout.CENTER);
+        mainPanel.add(buttonPanel, BorderLayout.SOUTH);
+
+        browserDialog.add(mainPanel);
+        browserDialog.setVisible(true);
+    }
+
+    // 显示交易详情的方法
+    private void displayTransactionDetails(Transaction transaction, JTextArea textArea) {
+        if (transaction == null) {
+            textArea.setText("Transaction not found.");
+            return;
+        }
+
+        StringBuilder details = new StringBuilder();
+        details.append("Transaction ID: ").append(transaction.getTransactionId()).append("\n");
+        details.append("Date & Time: ").append(transaction.getTimestamp()).append("\n");
+        details.append("Total Amount: ¥").append(df.format(transaction.getTotalAmount())).append("\n");
+        details.append("Items:\n");
+        details.append("=".repeat(40)).append("\n");
+
+        for (SaleItem item : transaction.getItems()) {
+            details.append(String.format("• %s (ID: %s)\n",
+                    item.getProduct().getName(), item.getProduct().getProductId()));
+            details.append(String.format("  Quantity: %d × ¥%.2f = ¥%.2f\n",
+                    item.getQuantity(), item.getProduct().getPrice(), item.getSubtotal()));
+        }
+
+        details.append("=".repeat(40)).append("\n");
+        textArea.setText(details.toString());
+    }
+
+    private void addReturnItemWithValidation(JDialog parent, JTextArea returnItemsArea, JLabel refundAmountLabel) {
+        String productId = JOptionPane.showInputDialog(parent,
+                "Please enter product ID for return:", "Add Return Item", JOptionPane.QUESTION_MESSAGE);
 
         if (productId != null && !productId.trim().isEmpty()) {
             Product product = posSystem.getProductById(productId.trim());
             if (product != null) {
-                // Input return quantity
-                String input = JOptionPane.showInputDialog(mainFrame,
+                String input = JOptionPane.showInputDialog(parent,
                         "Please enter return quantity for " + product.getName() + ":", "1");
 
                 if (input != null && !input.trim().isEmpty()) {
                     try {
                         int quantity = Integer.parseInt(input.trim());
                         if (quantity <= 0) {
-                            JOptionPane.showMessageDialog(mainFrame, "Quantity must be greater than 0!");
+                            JOptionPane.showMessageDialog(parent, "Quantity must be greater than 0");
                             return;
                         }
 
-                        if (quantity > 100) { // Add a reasonable upper limit
-                            JOptionPane.showMessageDialog(mainFrame, "Return quantity is too large!");
-                            return;
-                        }
-
-                        // Create return item
                         SaleItem returnItem = new SaleItem(product, quantity);
                         currentReturnItems.add(returnItem);
                         currentReturnTotal += returnItem.getSubtotal();
 
-                        // Update display
-                        updateReturnDisplay(returnItemsArea, returnTotalLabel);
+                        updateReturnDisplay(returnItemsArea, refundAmountLabel);
 
-                        JOptionPane.showMessageDialog(mainFrame,
-                                "Added return: " + product.getName() + " × " + quantity);
+                        JOptionPane.showMessageDialog(parent,
+                                "Added return item: " + product.getName() + " × " + quantity);
 
                     } catch (NumberFormatException ex) {
-                        JOptionPane.showMessageDialog(mainFrame, "Please enter a valid number!");
+                        JOptionPane.showMessageDialog(parent, "Please enter a valid number");
                     }
                 }
             } else {
-                JOptionPane.showMessageDialog(mainFrame, "Product ID does not exist!");
+                JOptionPane.showMessageDialog(parent, "Product ID does not exist");
             }
         }
     }
@@ -573,41 +803,6 @@ public class POSSystemGUI {
         returnTotalLabel.setText("Refund Amount: ¥" + df.format(currentReturnTotal));
     }
 
-    private void processReturn(JDialog dialog) {
-        if (currentReturnItems.isEmpty()) {
-            JOptionPane.showMessageDialog(mainFrame, "No return items to process!");
-            return;
-        }
-
-        int confirm = JOptionPane.showConfirmDialog(mainFrame,
-                "Are you sure to process this return?\nRefund Amount: ¥" + df.format(currentReturnTotal),
-                "Confirm Return", JOptionPane.YES_NO_OPTION);
-
-        if (confirm == JOptionPane.YES_OPTION) {
-            // Record return
-            posSystem.recordReturn(currentReturnItems, currentReturnTotal);
-
-            // Update inventory display
-            displayProducts();
-
-            JOptionPane.showMessageDialog(mainFrame,
-                    "Return processed successfully!\nRefund Amount: ¥" + df.format(currentReturnTotal));
-
-            dialog.dispose();
-
-            // Clear return items
-            currentReturnItems.clear();
-            currentReturnTotal = 0.0;
-        }
-    }
-
-    private void showProductSelectionDialog() {
-        JOptionPane.showMessageDialog(mainFrame,
-                "Please click the 'Add to Cart' button on product cards to select products.");
-    }
-
-
-
     private void showStatistics() {
         StringBuilder stats = new StringBuilder();
         stats.append("=== Sales Statistics ===\n");
@@ -623,7 +818,7 @@ public class POSSystemGUI {
         String report = posSystem.generateSalesReport();
         JTextArea reportArea = new JTextArea(report);
         reportArea.setEditable(false);
-        reportArea.setFont(new Font("SimSun", Font.PLAIN, 14));
+        reportArea.setFont(new Font("Arial", Font.PLAIN, 14));
 
         JScrollPane scrollPane = new JScrollPane(reportArea);
         scrollPane.setPreferredSize(new Dimension(500, 400));
@@ -702,7 +897,7 @@ public class POSSystemGUI {
         if (!lowStock.isEmpty()) {
             inventory.append("\n=== Low Stock Alert ===\n");
             for (Product product : lowStock) {
-                inventory.append(String.format("⚠️ %s: Only %d items left\n", product.getName(), product.getStock()));
+                inventory.append(String.format("⚠ %s: Only %d items left\n", product.getName(), product.getStock()));
             }
         }
 

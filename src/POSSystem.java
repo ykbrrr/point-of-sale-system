@@ -1,6 +1,9 @@
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.stream.Collectors;
 
 public class POSSystem {
     private Map<String, Product> products;
@@ -152,4 +155,106 @@ public class POSSystem {
         }
         return false;
     }
+
+    public Transaction findSaleTransaction(String transactionId) {
+        return salesHistory.stream()
+                .filter(t -> t.getTransactionId().equals(transactionId))
+                .findFirst()
+                .orElse(null);
+    }
+
+    public boolean validateReturnEligibility(Transaction originalSale, Product product, int quantity) {
+        // 检查销售记录是否存在
+        if (originalSale == null) {
+            return false;
+        }
+
+        // 检查退货期限（假设7天内可退货）
+        long daysBetween = ChronoUnit.DAYS.between(
+                originalSale.getTimestamp(), LocalDateTime.now());
+        if (daysBetween > 7) {
+            return false;
+        }
+
+        // 检查商品是否在原始销售记录中
+        boolean productInOriginalSale = originalSale.getItems().stream()
+                .anyMatch(item -> item.getProduct().getProductId().equals(product.getProductId()));
+
+        return productInOriginalSale;
+    }
+
+    public void processReturnWithValidation(String originalTransactionId,
+                                            List<SaleItem> returnItems,
+                                            double refundAmount,
+                                            String refundMethod) {
+
+        Transaction originalSale = findSaleTransaction(originalTransactionId);
+        if (originalSale == null) {
+            throw new IllegalArgumentException("原始销售记录不存在");
+        }
+
+        // 验证每个退货商品的 eligibility
+        for (SaleItem returnItem : returnItems) {
+            if (!validateReturnEligibility(originalSale,
+                    returnItem.getProduct(),
+                    returnItem.getQuantity())) {
+                throw new IllegalArgumentException(
+                        "商品 " + returnItem.getProduct().getName() + " 不符合退货条件");
+            }
+        }
+
+        // 创建退货记录
+        ReturnTransaction returnTransaction = new ReturnTransaction();
+        returnTransaction.setOriginalSaleId(originalTransactionId);
+        returnTransaction.setReturnItems(new ArrayList<>(returnItems));
+        returnTransaction.setRefundAmount(refundAmount);
+        returnTransaction.setRefundMethod(refundMethod);
+        returnTransaction.setReturnTime(LocalDateTime.now());
+
+        // 更新库存
+        for (SaleItem item : returnItems) {
+            updateProductStock(item.getProduct().getProductId(), item.getQuantity());
+        }
+
+        // 记录到退货历史
+        recordReturn(returnItems, refundAmount);
+
+        System.out.println("退货处理完成，退款金额: ¥" + refundAmount);
+    }
+
+    /**
+     * 查询所有销售记录（用于退货时参考）
+     */
+    public List<Transaction> getAllSalesTransactions() {
+        return salesHistory.stream()
+                .filter(t -> "SALE".equals(t.getType()))
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * 根据日期范围查询销售记录
+     */
+    public List<Transaction> getSalesByDate(LocalDate startDate, LocalDate endDate) {
+        return salesHistory.stream()
+                .filter(t -> "SALE".equals(t.getType()))
+                .filter(t -> {
+                    LocalDate saleDate = t.getTimestamp().toLocalDate();
+                    return !saleDate.isBefore(startDate) && !saleDate.isAfter(endDate);
+                })
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * 根据商品ID查询相关销售记录
+     */
+    public List<Transaction> getSalesByProduct(String productId) {
+        return salesHistory.stream()
+                .filter(t -> "SALE".equals(t.getType()))
+                .filter(t -> t.getItems().stream()
+                        .anyMatch(item -> item.getProduct().getProductId().equals(productId)))
+                .collect(Collectors.toList());
+    }
+
+
+
 }

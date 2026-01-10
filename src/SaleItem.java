@@ -9,10 +9,22 @@ public class SaleItem {
         this.subtotal = product.getPrice() * quantity;
     }
 
+    public void setQuantity(int quantity) {
+        this.quantity = quantity;
+    }
+
+
+
     // Getters
     public Product getProduct() { return product; }
-    public int getQuantity() { return quantity; }
-    public double getSubtotal() { return subtotal; }
+
+    public int getQuantity() {
+        return quantity;
+    }
+
+    public double getSubtotal() {
+        return product.getPrice() * quantity;
+    }
 
     @Override
     public String toString() {
