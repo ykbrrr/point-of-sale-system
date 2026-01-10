@@ -1,15 +1,17 @@
+import java.io.Serializable;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 
-public class Transaction {
+public class Transaction implements Serializable {
+    private static final long serialVersionUID = 1L;
+
     private String transactionId;
-    private String type; // "SALE" 或 "RETURN"
+    private String type;  // "SALE" 或 "RETURN"
     private List<SaleItem> items;
     private double totalAmount;
     private LocalDateTime timestamp;
-    private String originalTransactionId;
 
+    // 构造函数
     public Transaction(String type, List<SaleItem> items, double totalAmount) {
         this.transactionId = generateTransactionId();
         this.type = type;
@@ -19,7 +21,7 @@ public class Transaction {
     }
 
     private String generateTransactionId() {
-        return "TXN" + System.currentTimeMillis();
+        return "TXN" + System.currentTimeMillis() + (int)(Math.random() * 1000);
     }
 
     // Getters
@@ -29,14 +31,10 @@ public class Transaction {
     public double getTotalAmount() { return totalAmount; }
     public LocalDateTime getTimestamp() { return timestamp; }
 
-    public String getFormattedTimestamp() {
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-        return timestamp.format(formatter);
-    }
-
-    public String getOriginalTransactionId() {
-        return originalTransactionId;
-    }
-
-
+    // Setters
+    public void setTransactionId(String transactionId) { this.transactionId = transactionId; }
+    public void setType(String type) { this.type = type; }
+    public void setItems(List<SaleItem> items) { this.items = items; }
+    public void setTotalAmount(double totalAmount) { this.totalAmount = totalAmount; }
+    public void setTimestamp(LocalDateTime timestamp) { this.timestamp = timestamp; }
 }
