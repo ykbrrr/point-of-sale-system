@@ -1,4 +1,6 @@
 import javax.swing.*;
+import javax.swing.event.ListSelectionEvent;
+import javax.swing.event.ListSelectionListener;
 import java.awt.*;
 import java.awt.event.*;
 import java.util.*;
@@ -32,20 +34,16 @@ public class POSSystemGUI {
     }
 
     private void initializeGUI() {
-        // Main window settings
         mainFrame = new JFrame("Smart POS System - Supermarket Checkout");
-        mainFrame.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE); // 改为手动处理关闭
+        mainFrame.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         mainFrame.setLayout(new BorderLayout());
         mainFrame.setSize(1000, 700);
         mainFrame.setLocationRelativeTo(null);
 
-        // 设置窗口关闭监听器
         setupWindowCloseListener();
 
-        // Create menu bar
         createMenuBar();
 
-        // Create main interface
         createMainInterface();
 
         mainFrame.setVisible(true);
@@ -69,7 +67,6 @@ public class POSSystemGUI {
                     mainFrame.dispose();
                     System.exit(0);
                 }
-                // CANCEL选项不做任何操作
             }
         });
     }
@@ -77,7 +74,6 @@ public class POSSystemGUI {
     private void createMenuBar() {
         JMenuBar menuBar = new JMenuBar();
 
-        // File menu
         JMenu fileMenu = new JMenu("File");
         JMenuItem reportItem = new JMenuItem("Generate Sales Report");
         JMenuItem exitItem = new JMenuItem("Exit");
@@ -87,7 +83,6 @@ public class POSSystemGUI {
             int confirm = JOptionPane.showConfirmDialog(mainFrame,
                     "Are you sure you want to exit the system?", "Exit Confirmation", JOptionPane.YES_NO_OPTION);
             if (confirm == JOptionPane.YES_OPTION) {
-                // 退出前保存
                 posSystem.saveAllDataNow();
                 JOptionPane.showMessageDialog(mainFrame, "Data saved. Goodbye!");
                 System.exit(0);
@@ -98,14 +93,12 @@ public class POSSystemGUI {
         fileMenu.addSeparator();
         fileMenu.add(exitItem);
 
-        // Operations menu
         JMenu operationsMenu = new JMenu("Operations");
         JMenuItem saveDataItem = new JMenuItem("Save Data");
         JMenuItem exportCSVItem = new JMenuItem("Export to CSV");
         JMenuItem newSaleItem = new JMenuItem("New Sale");
         JMenuItem returnItem = new JMenuItem("Process Return");
 
-        // Save Data菜单项
         saveDataItem.addActionListener(e -> {
             posSystem.saveAllDataNow();
             JOptionPane.showMessageDialog(mainFrame,
@@ -115,7 +108,6 @@ public class POSSystemGUI {
                             "Returns: " + posSystem.getReturnCount() + " records");
         });
 
-        // Export to CSV菜单项
         exportCSVItem.addActionListener(e -> {
             posSystem.exportDataToCSV();
             JOptionPane.showMessageDialog(mainFrame,
@@ -126,14 +118,12 @@ public class POSSystemGUI {
         newSaleItem.addActionListener(e -> newSale());
         returnItem.addActionListener(e -> handleReturn());
 
-        // 添加到Operations菜单
         operationsMenu.add(saveDataItem);
         operationsMenu.add(exportCSVItem);
         operationsMenu.addSeparator();
         operationsMenu.add(newSaleItem);
         operationsMenu.add(returnItem);
 
-        // Management menu
         JMenu manageMenu = new JMenu("Management");
         JMenuItem productManageItem = new JMenuItem("Product Management");
         JMenuItem statsItem = new JMenuItem("View Statistics");
@@ -145,7 +135,6 @@ public class POSSystemGUI {
         manageMenu.addSeparator();
         manageMenu.add(statsItem);
 
-        // 添加到菜单栏
         menuBar.add(fileMenu);
         menuBar.add(operationsMenu);
         menuBar.add(manageMenu);
@@ -190,7 +179,6 @@ public class POSSystemGUI {
         controlPanel = new JPanel(new GridLayout(2, 3, 5, 5));
         controlPanel.setBorder(BorderFactory.createTitledBorder("Operation Controls"));
 
-        // Six buttons layout
         JButton newSaleBtn = createStyledButton("New Sale", new Color(70, 130, 180));
         JButton cancelTransactionBtn = createStyledButton("Cancel Transaction", new Color(169, 169, 169));
         JButton removeProductBtn = createStyledButton("Remove Item", new Color(205, 92, 92));
@@ -587,7 +575,7 @@ public class POSSystemGUI {
             showSimpleOrderBrowser(returnDialog, transactionIdField, originalSaleInfo);
         });
 
-        addReturnItemBtn.addActionListener(e -> addReturnItemWithValidation(returnDialog, returnItemsArea, refundAmountLabel));
+        addReturnItemBtn.addActionListener(e -> addReturnItemWithValidation(returnDialog, returnItemsArea, refundAmountLabel, transactionIdField));
         removeReturnItemBtn.addActionListener(e -> removeReturnItem(returnItemsArea, refundAmountLabel));
 
         processReturnBtn.addActionListener(e -> {
@@ -604,16 +592,20 @@ public class POSSystemGUI {
 
             try {
                 String refundMethod = (String) refundMethodCombo.getSelectedItem();
-                posSystem.recordReturn(currentReturnItems, currentReturnTotal);
+                boolean success = posSystem.processReturn(transactionId, currentReturnItems, currentReturnTotal, refundMethod);
 
-                JOptionPane.showMessageDialog(returnDialog,
-                        "Return processed successfully!\nRefund Amount: ¥" + df.format(currentReturnTotal) +
-                                "\nRefund Method: " + refundMethod);
+                if (success) {
+                    JOptionPane.showMessageDialog(returnDialog,
+                            "Return processed successfully!\nRefund Amount: ¥" + df.format(currentReturnTotal) +
+                                    "\nRefund Method: " + refundMethod);
 
-                returnDialog.dispose();
-                currentReturnItems.clear();
-                currentReturnTotal = 0.0;
-                displayProducts();
+                    returnDialog.dispose();
+                    currentReturnItems.clear();
+                    currentReturnTotal = 0.0;
+                    displayProducts();
+                } else {
+                    JOptionPane.showMessageDialog(returnDialog, "Return failed: Invalid return quantity or transaction");
+                }
 
             } catch (Exception ex) {
                 JOptionPane.showMessageDialog(returnDialog, "Return failed: " + ex.getMessage());
@@ -635,15 +627,32 @@ public class POSSystemGUI {
         returnDialog.setVisible(true);
     }
 
-    private void addReturnItemWithValidation(JDialog parent, JTextArea returnItemsArea, JLabel refundAmountLabel) {
+    private void addReturnItemWithValidation(JDialog parent, JTextArea returnItemsArea, JLabel refundAmountLabel, JTextField transactionIdField) {
+        String transactionId = transactionIdField.getText().trim();
+        if (transactionId.isEmpty()) {
+            JOptionPane.showMessageDialog(parent, "Please enter transaction ID first");
+            return;
+        }
+
         String productId = JOptionPane.showInputDialog(parent,
                 "Please enter product ID for return:", "Add Return Item", JOptionPane.QUESTION_MESSAGE);
 
         if (productId != null && !productId.trim().isEmpty()) {
             Product product = posSystem.getProductById(productId.trim());
             if (product != null) {
+                if (!posSystem.isProductInOriginalOrder(transactionId, productId.trim())) {
+                    JOptionPane.showMessageDialog(parent, "This product is not in the original order");
+                    return;
+                }
+
+                int availableQty = posSystem.getAvailableReturnQuantity(transactionId, productId.trim());
+                if (availableQty <= 0) {
+                    JOptionPane.showMessageDialog(parent, "No quantity available for return of " + product.getName());
+                    return;
+                }
+
                 String input = JOptionPane.showInputDialog(parent,
-                        "Please enter return quantity for " + product.getName() + ":", "1");
+                        "Please enter return quantity for " + product.getName() + "\n(Remaining: " + availableQty + "):", "1");
 
                 if (input != null && !input.trim().isEmpty()) {
                     try {
@@ -653,11 +662,15 @@ public class POSSystemGUI {
                             return;
                         }
 
+                        if (quantity > availableQty) {
+                            JOptionPane.showMessageDialog(parent, "Cannot return " + quantity + " items. Available: " + availableQty);
+                            return;
+                        }
+
                         SaleItem returnItem = new SaleItem(product, quantity);
                         currentReturnItems.add(returnItem);
                         currentReturnTotal += returnItem.getSubtotal();
 
-                        // 更新显示
                         StringBuilder returnText = new StringBuilder();
                         returnText.append("Return Items List:\n");
                         returnText.append("=".repeat(40)).append("\n");
@@ -673,7 +686,7 @@ public class POSSystemGUI {
                         refundAmountLabel.setText("Refund Amount: ¥" + df.format(currentReturnTotal));
 
                         JOptionPane.showMessageDialog(parent,
-                                "Added return item: " + product.getName() + " × " + quantity);
+                                "Added return item: " + product.getName() + " × " + quantity + "\nRemaining: " + (availableQty - quantity));
 
                     } catch (NumberFormatException ex) {
                         JOptionPane.showMessageDialog(parent, "Please enter a valid number");
@@ -822,7 +835,7 @@ public class POSSystemGUI {
         browserDialog.add(mainPanel);
         browserDialog.setVisible(true);
     }
-    
+
     private void displayTransactionDetails(Transaction transaction, JTextArea textArea) {
         if (transaction == null) {
             textArea.setText("Transaction not found.");

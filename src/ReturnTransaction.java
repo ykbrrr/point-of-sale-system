@@ -1,7 +1,7 @@
 import java.time.LocalDateTime;
 import java.util.List;
 
-// 新增退货记录类
+
 public class ReturnTransaction {
     private String returnId;
     private String originalSaleId; // 关联原始销售记录

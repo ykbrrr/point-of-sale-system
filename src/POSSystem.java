@@ -21,8 +21,8 @@ public class POSSystem {
         this.salesHistory = new ArrayList<>();
         this.returnHistory = new ArrayList<>();
         createDataDirectory();
-        loadData();  // 先加载数据
-        initializeProducts();  // 如果加载失败才初始化默认产品
+        loadData();
+        initializeProducts();
     }
 
     private void createDataDirectory() {
@@ -119,7 +119,6 @@ public class POSSystem {
     }
 
     private void initializeProducts() {
-        // 只有在没有加载到产品时才初始化默认产品
         if (products.isEmpty()) {
             products.put("001", new Product("001", "Mineral Water", 2.0, 100));
             products.put("002", new Product("002", "Cola", 3.5, 50));
@@ -132,11 +131,10 @@ public class POSSystem {
             products.put("009", new Product("009", "Coffee", 12.0, 15));
             products.put("010", new Product("010", "Tea Drink", 4.5, 30));
             System.out.println("Initialized default products");
-            saveProducts(); // 保存初始化的产品
+            saveProducts();
         }
     }
 
-    // 修改recordSale方法，自动保存
     public void recordSale(List<SaleItem> items, double totalAmount) {
         Transaction transaction = new Transaction("SALE", new ArrayList<>(items), totalAmount);
         salesHistory.add(transaction);
@@ -146,51 +144,131 @@ public class POSSystem {
         }
 
         System.out.println("Sale recorded: " + transaction.getTransactionId());
-        saveData(); // 自动保存
+        saveData();
     }
 
-    // 修改recordReturn方法，自动保存
-    public void recordReturn(List<SaleItem> returnItems, double returnAmount) {
-        Transaction returnTransaction = new Transaction("RETURN", new ArrayList<>(returnItems), returnAmount);
+    public boolean processReturn(String originalTransactionId, List<SaleItem> returnItems, double refundAmount, String refundMethod) {
+        Transaction originalSale = findSaleTransaction(originalTransactionId);
+        if (originalSale == null) {
+            return false;
+        }
+
+        Map<String, Integer> originalQuantities = new HashMap<>();
+        for (SaleItem originalItem : originalSale.getItems()) {
+            originalQuantities.put(originalItem.getProduct().getProductId(), originalItem.getQuantity());
+        }
+
+        Map<String, Integer> alreadyReturned = new HashMap<>();
+        for (Transaction returnTxn : returnHistory) {
+            if (returnTxn.getOriginalTransactionId() != null && returnTxn.getOriginalTransactionId().equals(originalTransactionId)) {
+                for (SaleItem returnedItem : returnTxn.getItems()) {
+                    String pid = returnedItem.getProduct().getProductId();
+                    alreadyReturned.put(pid, alreadyReturned.getOrDefault(pid, 0) + returnedItem.getQuantity());
+                }
+            }
+        }
+
+        for (SaleItem returnItem : returnItems) {
+            String productId = returnItem.getProduct().getProductId();
+            int originalQty = originalQuantities.getOrDefault(productId, 0);
+            int alreadyReturnedQty = alreadyReturned.getOrDefault(productId, 0);
+            int requestedReturnQty = returnItem.getQuantity();
+
+            if (originalQty == 0) {
+                return false;
+            }
+
+            if (alreadyReturnedQty + requestedReturnQty > originalQty) {
+                return false;
+            }
+        }
+
+        Transaction returnTransaction = new Transaction("RETURN", new ArrayList<>(returnItems), refundAmount);
+        returnTransaction.setOriginalTransactionId(originalTransactionId);
+        returnTransaction.setRefundMethod(refundMethod);
         returnHistory.add(returnTransaction);
 
         for (SaleItem item : returnItems) {
             updateProductStock(item.getProduct().getProductId(), item.getQuantity());
         }
 
-        System.out.println("Return recorded: " + returnTransaction.getTransactionId());
-        saveData(); // 自动保存
+        saveData();
+        return true;
     }
 
-    // 修改addNewProduct方法，自动保存
+    public int getAvailableReturnQuantity(String transactionId, String productId) {
+        Transaction originalSale = findSaleTransaction(transactionId);
+        if (originalSale == null) return 0;
+
+        int originalQty = 0;
+        for (SaleItem item : originalSale.getItems()) {
+            if (item.getProduct().getProductId().equals(productId)) {
+                originalQty = item.getQuantity();
+                break;
+            }
+        }
+
+        if (originalQty == 0) return 0;
+
+        int alreadyReturned = 0;
+        for (Transaction returnTxn : returnHistory) {
+            if (returnTxn.getOriginalTransactionId() != null && returnTxn.getOriginalTransactionId().equals(transactionId)) {
+                for (SaleItem returnedItem : returnTxn.getItems()) {
+                    if (returnedItem.getProduct().getProductId().equals(productId)) {
+                        alreadyReturned += returnedItem.getQuantity();
+                    }
+                }
+            }
+        }
+
+        return originalQty - alreadyReturned;
+    }
+
+    public boolean isProductInOriginalOrder(String transactionId, String productId) {
+        Transaction originalSale = findSaleTransaction(transactionId);
+        if (originalSale == null) return false;
+
+        for (SaleItem item : originalSale.getItems()) {
+            if (item.getProduct().getProductId().equals(productId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public Transaction findSaleTransaction(String transactionId) {
+        for (Transaction transaction : salesHistory) {
+            if (transaction.getTransactionId().equals(transactionId)) {
+                return transaction;
+            }
+        }
+        return null;
+    }
+
     public void addNewProduct(String productId, String name, double price, int stock) {
         if (!products.containsKey(productId)) {
             products.put(productId, new Product(productId, name, price, stock));
-            saveProducts(); // 保存新产品
+            saveProducts();
             System.out.println("New product added and saved: " + name);
         } else {
             System.out.println("Product ID already exists: " + productId);
         }
     }
 
-    // 修改updateProductStock方法
     public void updateProductStock(String productId, int quantityChange) {
         Product product = products.get(productId);
         if (product != null) {
             int newStock = product.getStock() + quantityChange;
             if (newStock >= 0) {
                 product.setStock(newStock);
-                // 不自动保存，避免频繁IO操作
             }
         }
     }
 
-    // 添加手动保存方法
     public void saveAllDataNow() {
         saveData();
     }
 
-    // 添加导出数据为CSV的方法（可选功能）
     public void exportDataToCSV() {
         exportProductsToCSV();
         exportSalesToCSV();
@@ -230,37 +308,40 @@ public class POSSystem {
         }
     }
 
-    // 添加窗口关闭监听器
-    public static void setupAutoSaveOnExit(JFrame frame, POSSystem posSystem) {
-        frame.addWindowListener(new WindowAdapter() {
-            @Override
-            public void windowClosing(WindowEvent e) {
-                int option = JOptionPane.showConfirmDialog(frame,
-                        "Save all data before closing?",
-                        "Confirm Exit",
-                        JOptionPane.YES_NO_CANCEL_OPTION);
-
-                if (option == JOptionPane.YES_OPTION) {
-                    posSystem.saveAllDataNow();
-                    JOptionPane.showMessageDialog(frame, "Data saved successfully!");
-                    frame.dispose();
-                    System.exit(0);
-                } else if (option == JOptionPane.NO_OPTION) {
-                    frame.dispose();
-                    System.exit(0);
-                }
-                // CANCEL选项不做任何操作
+    private void exportReturnsToCSV() {
+        try (PrintWriter writer = new PrintWriter(new File(DATA_DIR, "returns.csv"))) {
+            writer.println("TransactionID,OriginalTransactionID,DateTime,TotalAmount,ItemCount,RefundMethod");
+            for (Transaction transaction : returnHistory) {
+                writer.println(String.format("%s,%s,%s,%.2f,%d,%s",
+                        transaction.getTransactionId(),
+                        transaction.getOriginalTransactionId(),
+                        transaction.getTimestamp(),
+                        transaction.getTotalAmount(),
+                        transaction.getItems().size(),
+                        transaction.getRefundMethod()));
             }
-
-            @Override
-            public void windowOpened(WindowEvent e) {
-                // 程序启动时显示加载信息
-                System.out.println("POS System started. Data loaded from storage.");
-            }
-        });
+            System.out.println("Returns exported to CSV");
+        } catch (IOException e) {
+            System.err.println("Error exporting returns to CSV: " + e.getMessage());
+        }
     }
 
-    // 添加获取数据统计的方法
+    public Map<String, Product> getProducts() {
+        return new HashMap<>(products);
+    }
+
+    public Product getProductById(String productId) {
+        return products.get(productId);
+    }
+
+    public List<Transaction> getSalesHistory() {
+        return new ArrayList<>(salesHistory);
+    }
+
+    public List<Transaction> getReturnHistory() {
+        return new ArrayList<>(returnHistory);
+    }
+
     public int getProductCount() {
         return products.size();
     }
@@ -273,44 +354,6 @@ public class POSSystem {
         return returnHistory.size();
     }
 
-    // 在POSSystem类的末尾添加以下方法
-    public List<Transaction> getSalesHistory() {
-        return new ArrayList<>(salesHistory);
-    }
-
-    public List<Transaction> getReturnHistory() {
-        return new ArrayList<>(returnHistory);
-    }
-
-    private void exportReturnsToCSV() {
-        try (PrintWriter writer = new PrintWriter(new File(DATA_DIR, "returns.csv"))) {
-            writer.println("TransactionID,Type,DateTime,TotalAmount,ItemCount");
-            for (Transaction transaction : returnHistory) {
-                writer.println(String.format("%s,%s,%s,%.2f,%d",
-                        transaction.getTransactionId(),
-                        transaction.getType(),
-                        transaction.getTimestamp(),
-                        transaction.getTotalAmount(),
-                        transaction.getItems().size()));
-            }
-            System.out.println("Returns exported to CSV");
-        } catch (IOException e) {
-            System.err.println("Error exporting returns to CSV: " + e.getMessage());
-        }
-    }
-
-
-    // 1. 获取所有产品
-    public Map<String, Product> getProducts() {
-        return Collections.unmodifiableMap(products);
-    }
-
-    // 2. 根据ID获取产品
-    public Product getProductById(String productId) {
-        return products.get(productId);
-    }
-
-    // 3. 获取总销售额
     public double getTotalSales() {
         return salesHistory.stream()
                 .filter(t -> "SALE".equals(t.getType()))
@@ -318,63 +361,36 @@ public class POSSystem {
                 .sum();
     }
 
-    // 4. 获取总交易数
     public int getTotalTransactions() {
         return salesHistory.size() + returnHistory.size();
     }
 
-    // 5. 获取净销售额
     public double getNetSales() {
-        double totalSales = salesHistory.stream()
-                .filter(t -> "SALE".equals(t.getType()))
-                .mapToDouble(Transaction::getTotalAmount)
-                .sum();
-
-        double totalReturns = returnHistory.stream()
+        double sales = getTotalSales();
+        double returns = returnHistory.stream()
                 .filter(t -> "RETURN".equals(t.getType()))
                 .mapToDouble(Transaction::getTotalAmount)
                 .sum();
-
-        return totalSales - totalReturns;
+        return sales - returns;
     }
 
-    // 6. 生成销售报告
     public String generateSalesReport() {
         StringBuilder report = new StringBuilder();
-        report.append("=== POS System Sales Report ===\n");
-        report.append("Generated at: ").append(java.time.LocalDateTime.now()).append("\n");
-        report.append("Total Sales Count: ").append(salesHistory.size()).append("\n");
-        report.append("Total Returns Count: ").append(returnHistory.size()).append("\n");
+        report.append("=== Sales Report ===\n");
+        report.append("Total Sales: ").append(salesHistory.size()).append("\n");
+        report.append("Total Returns: ").append(returnHistory.size()).append("\n");
         report.append("Total Sales Amount: ¥").append(String.format("%.2f", getTotalSales())).append("\n");
-        report.append("Total Returns Amount: ¥").append(String.format("%.2f",
-                returnHistory.stream()
-                        .filter(t -> "RETURN".equals(t.getType()))
-                        .mapToDouble(Transaction::getTotalAmount)
-                        .sum())).append("\n");
         report.append("Net Sales: ¥").append(String.format("%.2f", getNetSales())).append("\n");
-
-        // 添加低库存警告
-        List<Product> lowStock = getLowStockProducts(10);
-        if (!lowStock.isEmpty()) {
-            report.append("\n=== Low Stock Alert ===\n");
-            for (Product product : lowStock) {
-                report.append(String.format("%s: Only %d items left\n",
-                        product.getName(), product.getStock()));
-            }
-        }
-
         return report.toString();
     }
 
-    // 7. 获取低库存产品
     public List<Product> getLowStockProducts(int threshold) {
-        List<Product> lowStockProducts = new ArrayList<>();
+        List<Product> lowStock = new ArrayList<>();
         for (Product product : products.values()) {
             if (product.getStock() <= threshold) {
-                lowStockProducts.add(product);
+                lowStock.add(product);
             }
         }
-        return lowStockProducts;
+        return lowStock;
     }
-
 }

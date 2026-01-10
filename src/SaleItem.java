@@ -11,11 +11,9 @@ public class SaleItem implements Serializable {
         this.quantity = quantity;
     }
 
-    // Getters
     public Product getProduct() { return product; }
     public int getQuantity() { return quantity; }
 
-    // 添加setQuantity方法
     public void setQuantity(int quantity) {
         this.quantity = quantity;
     }
