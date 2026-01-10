@@ -1,4 +1,8 @@
-public class Product {
+import java.io.Serializable;
+
+public class Product implements Serializable {
+    private static final long serialVersionUID = 1L;
+
     private String productId;
     private String name;
     private double price;
@@ -11,15 +15,12 @@ public class Product {
         this.stock = stock;
     }
 
-    // Getters and Setters
     public String getProductId() { return productId; }
     public String getName() { return name; }
     public double getPrice() { return price; }
     public int getStock() { return stock; }
+
     public void setStock(int stock) { this.stock = stock; }
 
-    @Override
-    public String toString() {
-        return String.format("%s - ¥%.2f (Stock: %d)", name, price, stock);
-    }
+
 }
