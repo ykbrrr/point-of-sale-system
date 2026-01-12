@@ -1,11 +1,7 @@
 import javax.swing.*;
-import java.awt.event.WindowAdapter;
-import java.awt.event.WindowEvent;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 
 public class POSSystem {
     private Map<String, Product> products;
@@ -333,15 +329,9 @@ public class POSSystem {
     public Product getProductById(String productId) {
         return products.get(productId);
     }
-
     public List<Transaction> getSalesHistory() {
         return new ArrayList<>(salesHistory);
     }
-
-    public List<Transaction> getReturnHistory() {
-        return new ArrayList<>(returnHistory);
-    }
-
     public int getProductCount() {
         return products.size();
     }
